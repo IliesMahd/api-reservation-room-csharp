@@ -11,9 +11,8 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<int>, i
     {
     }
 
-    public DbSet<Account> Accounts { get; set; }
-    public DbSet<Bank> Banks { get; set; }
-    public DbSet<Transaction> Transactions { get; set; }
+    public DbSet<Room> Rooms { get; set; }
+    public DbSet<Reservation> Reservations { get; set; }
     public DbSet<RefreshToken> RefreshTokens { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -27,57 +26,37 @@ public class ApplicationDbContext : IdentityDbContext<User, IdentityRole<int>, i
             entity.Property(e => e.FirstName).IsRequired().HasMaxLength(100);
             entity.Property(e => e.LastName).IsRequired().HasMaxLength(100);
             entity.Property(e => e.BirthDate).IsRequired();
+            entity.Property(e => e.Role).IsRequired();
 
-            // Relation User -> Accounts (One-to-Many)
-            entity.HasMany(u => u.Accounts)
-                .WithOne(a => a.Owner)
-                .HasForeignKey("OwnerId")
-                .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        // Configuration de l'entité Bank
-        modelBuilder.Entity<Bank>(entity =>
-        {
-            entity.HasKey(b => b.Id);
-            entity.Property(b => b.Name).IsRequired().HasMaxLength(200);
-
-            // Relation Bank -> Accounts (One-to-Many)
-            entity.HasMany(b => b.Accounts)
-                .WithOne(a => a.Bank)
-                .HasForeignKey("BankId")
-                .OnDelete(DeleteBehavior.Restrict);
-
-            // Relation Bank -> Transactions (One-to-Many)
-            entity.HasMany(b => b.Transactions)
-                .WithOne()
-                .HasForeignKey("BankId")
-                .OnDelete(DeleteBehavior.Restrict);
-        });
-
-        // Configuration de l'entité Account
-        modelBuilder.Entity<Account>(entity =>
-        {
-            entity.HasKey(a => a.Id);
-            entity.Property(a => a.IBAN).IsRequired().HasMaxLength(34);
-            entity.Property(a => a.Balance).HasColumnType("decimal(18,2)");
-
-            // Index unique sur IBAN
-            entity.HasIndex(a => a.IBAN).IsUnique();
-        });
-
-        // Configuration de l'entité Transaction
-        modelBuilder.Entity<Transaction>(entity =>
-        {
-            entity.HasKey(t => t.Id);
-            entity.Property(t => t.Amount).HasColumnType("decimal(18,2)");
-            entity.Property(t => t.At).IsRequired();
-            entity.Property(t => t.Kind).IsRequired();
-
-            // Relation Transaction -> Account (Many-to-One)
-            entity.HasOne<Account>()
-                .WithMany()
-                .HasForeignKey(t => t.AccountId)
+            // Relation User -> Reservations (One-to-Many)
+            entity.HasMany(u => u.Reservations)
+                .WithOne(r => r.User)
+                .HasForeignKey(r => r.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configuration de l'entité Room
+        modelBuilder.Entity<Room>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Name).IsRequired().HasMaxLength(200);
+            entity.Property(r => r.Capacity).IsRequired();
+
+            // Relation Room -> Reservations (One-to-Many)
+            entity.HasMany(r => r.Reservations)
+                .WithOne(res => res.Room)
+                .HasForeignKey(res => res.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Configuration de l'entité Reservation
+        modelBuilder.Entity<Reservation>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.UserId).IsRequired();
+            entity.Property(r => r.RoomId).IsRequired();
+            entity.Property(r => r.StartDate).IsRequired();
+            entity.Property(r => r.EndDate).IsRequired();
         });
 
         // Configuration de l'entité RefreshToken

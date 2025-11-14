@@ -8,19 +8,19 @@ using RestApi.Entities;
 
 namespace RestApi.Services;
 
-public interface ITokenService
+public interface IJwtService
 {
     Task<string> GenerateAccessTokenAsync(User user);
     string GenerateRefreshToken();
     ClaimsPrincipal? GetPrincipalFromExpiredToken(string token);
 }
 
-public class TokenService : ITokenService
+public class JwtService : IJwtService
 {
     private readonly IConfiguration _configuration;
     private readonly UserManager<User> _userManager;
 
-    public TokenService(IConfiguration configuration, UserManager<User> userManager)
+    public JwtService(IConfiguration configuration, UserManager<User> userManager)
     {
         _configuration = configuration;
         _userManager = userManager;
@@ -31,21 +31,14 @@ public class TokenService : ITokenService
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["JwtSettings:Key"]!));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        // Créer la liste de claims
         var claims = new List<Claim>
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Email, user.Email ?? string.Empty),
             new Claim(ClaimTypes.GivenName, user.FirstName),
-            new Claim(ClaimTypes.Surname, user.LastName)
+            new Claim(ClaimTypes.Surname, user.LastName),
+            new Claim(ClaimTypes.Role, user.Role.ToString()) // Utilise la propriété Role directement
         };
-
-        // Récupérer les rôles de l'utilisateur et les ajouter aux claims
-        var roles = await _userManager.GetRolesAsync(user);
-        foreach (var role in roles)
-        {
-            claims.Add(new Claim(ClaimTypes.Role, role));
-        }
 
         var token = new JwtSecurityToken(
             issuer: _configuration["JwtSettings:Issuer"],
@@ -74,7 +67,7 @@ public class TokenService : ITokenService
             ValidateIssuer = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_configuration["JwtSettings:Key"]!)),
-            ValidateLifetime = false, // On ne valide pas l'expiration pour le refresh
+            ValidateLifetime = false,
             ValidIssuer = _configuration["JwtSettings:Issuer"],
             ValidAudience = _configuration["JwtSettings:Audience"]
         };

@@ -9,7 +9,6 @@ public static class DatabaseSeeder
 {
     public static async Task SeedAsync(ApplicationDbContext context, UserManager<User> userManager, RoleManager<IdentityRole<int>> roleManager)
     {
-        // Vérifier si la base de données contient déjà des données
         if (await context.Users.AnyAsync())
         {
             Console.WriteLine("La base de données contient déjà des données. Seeding ignoré.");
@@ -31,25 +30,12 @@ public static class DatabaseSeeder
 
         Console.WriteLine("✓ Rôles créés");
 
-        // 2. Seeder les banques
-        var banks = new List<Bank>
-        {
-            new Bank { Name = "BNP Paribas" },
-            new Bank { Name = "Crédit Agricole" },
-            new Bank { Name = "Société Générale" },
-            new Bank { Name = "LCL" }
-        };
-
-        await context.Banks.AddRangeAsync(banks);
-        await context.SaveChangesAsync();
-        Console.WriteLine("✓ 4 banques créées");
-
-        // 3. Seeder les utilisateurs avec UserManager et assigner les rôles
+        // 2. Seeder les utilisateurs avec UserManager et assigner les rôles
         var usersData = new[]
         {
-            new { FirstName = "Alice", LastName = "Martin", Email = "alice@example.com", BirthDate = new DateTime(1990, 5, 15), Role = Roles.Admin },
-            new { FirstName = "Bob", LastName = "Dupont", Email = "bob@example.com", BirthDate = new DateTime(1985, 8, 22), Role = Roles.User },
-            new { FirstName = "Charlie", LastName = "Bernard", Email = "charlie@example.com", BirthDate = new DateTime(1995, 3, 10), Role = Roles.User }
+            new { FirstName = "Alice", LastName = "Martin", Email = "alice@example.com", BirthDate = new DateTime(1990, 5, 15), Role = UserRole.Admin },
+            new { FirstName = "Bob", LastName = "Dupont", Email = "bob@example.com", BirthDate = new DateTime(1985, 8, 22), Role = UserRole.User },
+            new { FirstName = "Charlie", LastName = "Bernard", Email = "charlie@example.com", BirthDate = new DateTime(1995, 3, 10), Role = UserRole.User }
         };
 
         var users = new List<User>();
@@ -62,6 +48,7 @@ public static class DatabaseSeeder
                 FirstName = userData.FirstName,
                 LastName = userData.LastName,
                 BirthDate = userData.BirthDate,
+                Role = userData.Role,
                 EmailConfirmed = true // Confirmer l'email pour le seeding
             };
 
@@ -70,8 +57,9 @@ public static class DatabaseSeeder
 
             if (result.Succeeded)
             {
-                // Assigner le rôle à l'utilisateur
-                await userManager.AddToRoleAsync(user, userData.Role);
+                // Assigner le rôle ASP.NET Identity pour compatibilité
+                var roleName = userData.Role == UserRole.Admin ? Roles.Admin : Roles.User;
+                await userManager.AddToRoleAsync(user, roleName);
                 users.Add(user);
             }
             else
@@ -82,73 +70,53 @@ public static class DatabaseSeeder
 
         Console.WriteLine($"✓ {users.Count} utilisateurs créés avec rôles assignés");
 
-        // 4. Seeder les comptes bancaires
+        // 3. Seeder les salles de réunion
+        var rooms = new List<Room>
+        {
+            new Room { Name = "Salle Atlantique", Capacity = 10 },
+            new Room { Name = "Salle Pacifique", Capacity = 20 },
+            new Room { Name = "Salle Méditerranée", Capacity = 8 },
+            new Room { Name = "Salle Caraïbes", Capacity = 15 },
+            new Room { Name = "Salle Baltique", Capacity = 6 }
+        };
+
+        await context.Rooms.AddRangeAsync(rooms);
+        await context.SaveChangesAsync();
+        Console.WriteLine($"✓ {rooms.Count} salles de réunion créées");
+
+        // 4. Seeder les réservations
+        var reservations = new List<Reservation>();
         var random = new Random();
-        var accounts = new List<Account>();
 
-        foreach (var user in users)
+        // Créer des réservations pour les utilisateurs non-admin
+        var regularUsers = users.Where(u => u.Role == UserRole.User).ToList();
+
+        foreach (var user in regularUsers)
         {
-            // Créer 2-3 comptes par utilisateur
-            var accountCount = random.Next(2, 4);
-            for (int i = 0; i < accountCount; i++)
+            // Créer 2-4 réservations par utilisateur
+            var reservationCount = random.Next(2, 5);
+            for (int i = 0; i < reservationCount; i++)
             {
-                var bank = banks[random.Next(banks.Count)];
-                var account = new Account
+                var room = rooms[random.Next(rooms.Count)];
+                var startDate = DateTime.Now.AddDays(random.Next(1, 30));
+                var duration = random.Next(1, 5); // Durée entre 1 et 4 heures
+                var endDate = startDate.AddHours(duration);
+
+                var reservation = new Reservation
                 {
-                    Owner = user,
-                    Bank = bank,
-                    IBAN = GenerateIBAN(),
-                    Balance = random.Next(100, 10000)
+                    UserId = user.Id,
+                    RoomId = room.Id,
+                    StartDate = startDate,
+                    EndDate = endDate
                 };
-                accounts.Add(account);
+                reservations.Add(reservation);
             }
         }
 
-        await context.Accounts.AddRangeAsync(accounts);
+        await context.Reservations.AddRangeAsync(reservations);
         await context.SaveChangesAsync();
-        Console.WriteLine($"✓ {accounts.Count} comptes bancaires créés");
-
-        // 5. Seeder les transactions
-        var transactions = new List<Transaction>();
-        var transactionKinds = new[] { TransactionKind.Deposit, TransactionKind.Withdraw };
-
-        foreach (var account in accounts)
-        {
-            // Créer 3-5 transactions par compte
-            var transactionCount = random.Next(3, 6);
-            for (int i = 0; i < transactionCount; i++)
-            {
-                var kind = transactionKinds[random.Next(transactionKinds.Length)];
-                var amount = random.Next(10, 500);
-
-                var transaction = new Transaction
-                {
-                    AccountId = account.Id,
-                    At = DateTime.Now.AddDays(-random.Next(1, 90)), // Transactions des 90 derniers jours
-                    Kind = kind,
-                    Amount = amount
-                };
-                transactions.Add(transaction);
-            }
-        }
-
-        await context.Transactions.AddRangeAsync(transactions);
-        await context.SaveChangesAsync();
-        Console.WriteLine($"✓ {transactions.Count} transactions créées");
+        Console.WriteLine($"✓ {reservations.Count} réservations créées");
 
         Console.WriteLine("✅ Seeding terminé avec succès !");
-    }
-
-    private static string GenerateIBAN()
-    {
-        // Générer un IBAN français fictif (FR + 2 chiffres de contrôle + 23 chiffres)
-        var random = new Random();
-        var checkDigits = random.Next(10, 100);
-        var bankCode = random.Next(10000, 100000);
-        var branchCode = random.Next(10000, 100000);
-        var accountNumber = random.Next(10000000, 100000000);
-        var key = random.Next(10, 100);
-
-        return $"FR{checkDigits}{bankCode}{branchCode}{accountNumber:D11}{key}";
     }
 }

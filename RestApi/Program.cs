@@ -38,7 +38,7 @@ builder.Services.AddCors(options =>
 
 // Configuration de FluentValidation
 builder.Services.AddFluentValidationAutoValidation();
-builder.Services.AddValidatorsFromAssemblyContaining<CreateUserDtoValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterDtoValidator>();
 
 //Configuration de la BDD PostgreSQL
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -69,13 +69,16 @@ builder.Services.AddIdentity<RestApi.Entities.User, Microsoft.AspNetCore.Identit
 .AddEntityFrameworkStores<ApplicationDbContext>()
 .AddDefaultTokenProviders();
 
+// Enregistrement des repositories
+builder.Services.AddScoped<RestApi.Repositories.IUserRepository, RestApi.Repositories.UserRepository>();
+builder.Services.AddScoped<RestApi.Repositories.IRoomRepository, RestApi.Repositories.RoomRepository>();
+builder.Services.AddScoped<RestApi.Repositories.IReservationRepository, RestApi.Repositories.ReservationRepository>();
+
 // Enregistrement des services
-builder.Services.AddScoped<IAccountService, AccountService>();
-builder.Services.AddScoped<IBankService, BankService>();
-builder.Services.AddScoped<ITransactionService, TransactionService>();
-builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IRoomService, RoomService>();
+builder.Services.AddScoped<IReservationService, ReservationService>();
 
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
@@ -95,9 +98,29 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["JwtSettings:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JwtSettings:Key"]))
         };
+        
+        // options.Events = new JwtBearerEvents
+        // {
+        //     OnMessageReceived = context =>
+        //     {
+        //         var token = context.Request.Headers["Authorization"]
+        //             .FirstOrDefault()?.Split(" ").Last();
+        //         
+        //         if (string.IsNullOrEmpty(token))
+        //         {
+        //             token = context.Request.Cookies["AccessToken"];
+        //         }
+        //         
+        //         context.Token = token;
+        //         return Task.CompletedTask;
+        //     }
+        // };
     });
 
 var app = builder.Build();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Seeding de la base de données
 using (var scope = app.Services.CreateScope())
@@ -125,12 +148,20 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Middleware personnalisés (dans l'ordre)
+app.UseMiddleware<RestApi.Middleware.ErrorMiddleware>();
+app.UseMiddleware<RestApi.Middleware.LoggingMiddleware>();
+
 app.UseCors("AllowFrontend");
 
-app.UseAuthentication();
-app.UseAuthorization();
+// app.UseAuthentication();
+// app.UseAuthorization();
 
-app.MapGroup("/api").MapControllers();
+// Middleware d'authentification et d'autorisation personnalisés
+// app.UseMiddleware<RestApi.Middleware.JwtMiddleware>();
+// app.UseMiddleware<RestApi.Middleware.AdminMiddleware>();
+
+app.MapControllers();
 
 app.Run();
 

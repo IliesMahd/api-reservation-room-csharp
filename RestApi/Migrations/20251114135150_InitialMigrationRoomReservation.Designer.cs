@@ -12,8 +12,8 @@ using RestApi;
 namespace RestApi.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20251110144017_InitialIdentityMigration")]
-    partial class InitialIdentityMigration
+    [Migration("20251114135150_InitialMigrationRoomReservation")]
+    partial class InitialMigrationRoomReservation
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -157,58 +157,6 @@ namespace RestApi.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("RestApi.Entities.Account", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<decimal>("Balance")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<int>("BankId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("IBAN")
-                        .IsRequired()
-                        .HasMaxLength(34)
-                        .HasColumnType("character varying(34)");
-
-                    b.Property<int>("OwnerId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BankId");
-
-                    b.HasIndex("IBAN")
-                        .IsUnique();
-
-                    b.HasIndex("OwnerId");
-
-                    b.ToTable("Accounts");
-                });
-
-            modelBuilder.Entity("RestApi.Entities.Bank", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Banks");
-                });
-
             modelBuilder.Entity("RestApi.Entities.RefreshToken", b =>
                 {
                     b.Property<int>("Id")
@@ -244,7 +192,7 @@ namespace RestApi.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
-            modelBuilder.Entity("RestApi.Entities.Transaction", b =>
+            modelBuilder.Entity("RestApi.Entities.Reservation", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -252,28 +200,46 @@ namespace RestApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("AccountId")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal>("Amount")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<DateTime>("At")
+                    b.Property<DateTime>("EndDate")
                         .HasColumnType("timestamp without time zone");
 
-                    b.Property<int?>("BankId")
+                    b.Property<int>("RoomId")
                         .HasColumnType("integer");
 
-                    b.Property<int>("Kind")
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("UserId")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AccountId");
+                    b.HasIndex("RoomId");
 
-                    b.HasIndex("BankId");
+                    b.HasIndex("UserId");
 
-                    b.ToTable("Transactions");
+                    b.ToTable("Reservations");
+                });
+
+            modelBuilder.Entity("RestApi.Entities.Room", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Capacity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Rooms");
                 });
 
             modelBuilder.Entity("RestApi.Entities.User", b =>
@@ -333,6 +299,9 @@ namespace RestApi.Migrations
 
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
@@ -407,25 +376,6 @@ namespace RestApi.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("RestApi.Entities.Account", b =>
-                {
-                    b.HasOne("RestApi.Entities.Bank", "Bank")
-                        .WithMany("Accounts")
-                        .HasForeignKey("BankId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("RestApi.Entities.User", "Owner")
-                        .WithMany("Accounts")
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Bank");
-
-                    b.Navigation("Owner");
-                });
-
             modelBuilder.Entity("RestApi.Entities.RefreshToken", b =>
                 {
                     b.HasOne("RestApi.Entities.User", "User")
@@ -437,30 +387,33 @@ namespace RestApi.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("RestApi.Entities.Transaction", b =>
+            modelBuilder.Entity("RestApi.Entities.Reservation", b =>
                 {
-                    b.HasOne("RestApi.Entities.Account", null)
-                        .WithMany()
-                        .HasForeignKey("AccountId")
+                    b.HasOne("RestApi.Entities.Room", "Room")
+                        .WithMany("Reservations")
+                        .HasForeignKey("RoomId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("RestApi.Entities.Bank", null)
-                        .WithMany("Transactions")
-                        .HasForeignKey("BankId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("RestApi.Entities.User", "User")
+                        .WithMany("Reservations")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+
+                    b.Navigation("User");
                 });
 
-            modelBuilder.Entity("RestApi.Entities.Bank", b =>
+            modelBuilder.Entity("RestApi.Entities.Room", b =>
                 {
-                    b.Navigation("Accounts");
-
-                    b.Navigation("Transactions");
+                    b.Navigation("Reservations");
                 });
 
             modelBuilder.Entity("RestApi.Entities.User", b =>
                 {
-                    b.Navigation("Accounts");
+                    b.Navigation("Reservations");
                 });
 #pragma warning restore 612, 618
         }

@@ -5,7 +5,7 @@ using RestApi.Services;
 namespace RestApi.Controllers;
 
 [ApiController]
-[Route("auth")]
+[Route("api/auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
@@ -13,6 +13,41 @@ public class AuthController : ControllerBase
     public AuthController(IAuthService authService)
     {
         _authService = authService;
+    }
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterDto registerDto)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
+        try
+        {
+            var (accessToken, refreshToken, user) = await _authService.RegisterAsync(registerDto);
+
+            // Configurer les cookies
+            SetTokenCookie("AccessToken", accessToken, 30);
+            SetTokenCookie("RefreshToken", refreshToken, 7 * 24 * 60); // 7 jours
+
+            var response = new LoginResponseDto
+            {
+                Message = "Inscription réussie",
+                UserId = user.Id,
+                Email = user.Email,
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                AccessToken = accessToken,
+                RefreshToken = refreshToken
+            };
+
+            return Ok(response);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     [HttpPost("login")]
@@ -38,36 +73,11 @@ public class AuthController : ControllerBase
                 Email = user.Email,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
+                AccessToken = accessToken,
+                RefreshToken = refreshToken
             };
 
             return Ok(response);
-        }
-        catch (Exception ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-    }
-
-    [HttpPost("refresh")]
-    public async Task<IActionResult> Refresh()
-    {
-        try
-        {
-            // Récupérer le refresh token depuis le cookie
-            var refreshToken = Request.Cookies["RefreshToken"];
-
-            if (string.IsNullOrEmpty(refreshToken))
-            {
-                return Unauthorized(new { message = "Refresh token manquant." });
-            }
-
-            var (accessToken, newRefreshToken) = await _authService.RefreshTokenAsync(refreshToken);
-
-            // Mettre à jour les cookies
-            SetTokenCookie("AccessToken", accessToken, 30);
-            SetTokenCookie("RefreshToken", newRefreshToken, 7 * 24 * 60); // 7 jours
-
-            return Ok(new { message = "Tokens rafraîchis avec succès" });
         }
         catch (Exception ex)
         {
@@ -80,16 +90,13 @@ public class AuthController : ControllerBase
     {
         try
         {
-            // Récupérer le refresh token depuis le cookie
             var refreshToken = Request.Cookies["RefreshToken"];
 
             if (!string.IsNullOrEmpty(refreshToken))
             {
-                // Révoquer le refresh token
                 await _authService.RevokeTokenAsync(refreshToken);
             }
 
-            // Supprimer les cookies
             Response.Cookies.Delete("AccessToken");
             Response.Cookies.Delete("RefreshToken");
 
